@@ -1,0 +1,43 @@
+name: Compilar APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Compilar
+        run: gradle assembleRelease --no-daemon --stacktrace
+
+      - name: Renombrar APK
+        run: cp app/build/outputs/apk/release/app-release.apk RutaPistacho.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RutaPistacho-apk
+          path: RutaPistacho.apk
+
+      - name: Publicar descarga directa (Releases)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "v1.${{ github.run_number }}" RutaPistacho.apk \
+            --title "Ruta Pistacho v1.${{ github.run_number }}" \
+            --notes "APK listo para instalar en Android 8 o superior."

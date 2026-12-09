@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="pista">#93C572</color>
+    <color name="pista_dark">#4F7A2A</color>
+    <color name="pista_soft">#EEF6E6</color>
+    <color name="ink">#1E2A16</color>
+    <color name="muted">#6B7563</color>
+    <color name="white">#FFFFFF</color>
+    <color name="warn">#D9672B</color>
+</resources>
