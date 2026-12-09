@@ -1,4 +1,4 @@
-# Ruta Pistacho
+# Trazo
 
 Visor de rutas GPX para Android con mapa claro de estilo deportivo, color verde pistacho
 y un puntero que marca dónde estás mientras sigues la ruta.
