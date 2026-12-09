@@ -100,6 +100,8 @@ class MainActivity : Activity(), LocationListener, SensorEventListener {
     private var pts: List<GeoPoint> = emptyList()
     private var cum = DoubleArray(0)
     private var lastIdx = 0
+    private var startIdx = -1   // primer punto de la ruta donde te uniste
+    private var maxIdx = -1     // punto más avanzado alcanzado
     private val routeOverlays = mutableListOf<Overlay>()
     private var doneLine: Polyline? = null
     private var me: Marker? = null
@@ -317,7 +319,7 @@ class MainActivity : Activity(), LocationListener, SensorEventListener {
         pts = g.pts
         cum = DoubleArray(pts.size)
         for (i in 1 until pts.size) cum[i] = cum[i - 1] + pts[i - 1].distanceToAsDouble(pts[i])
-        lastIdx = 0
+        lastIdx = 0; startIdx = -1; maxIdx = -1
 
         // Desnivel positivo con un umbral de 3 m para filtrar ruido
         var gain = 0.0; var ref = Double.NaN
@@ -588,16 +590,24 @@ class MainActivity : Activity(), LocationListener, SensorEventListener {
     private fun updateProgress(gp: GeoPoint) {
         if (pts.size < 2) return
         val (idx, dist) = nearest(gp)
-        lastIdx = idx
-        val left = cum.last() - cum[idx]
-        tvLeft.text = fmtDist(left)
+
+        // Fuera de ruta: no se pinta nada nuevo, solo se avisa
         if (dist > OFF_ROUTE_M) {
             setStatus("Fuera de ruta · a ${fmtDist(dist)} del trazado", WARN)
-        } else {
-            val pct = (cum[idx] / max(cum.last(), 1.0) * 100).toInt()
-            setStatus("En ruta · $pct % completado", PISTA_DARK)
+            return
         }
-        doneLine?.setPoints(pts.subList(0, idx + 1) + gp)
+
+        lastIdx = idx
+        if (startIdx < 0) { startIdx = idx; maxIdx = idx }
+        // Si vuelves más adelante (atajo), el tramo saltado se marca como hecho
+        if (idx > maxIdx) maxIdx = idx
+
+        tvLeft.text = fmtDist(cum.last() - cum[maxIdx])
+        val pct = ((cum[maxIdx] - cum[startIdx]) / max(cum.last() - cum[startIdx], 1.0) * 100).toInt()
+        setStatus("En ruta · $pct % completado", PISTA_DARK)
+
+        val done = pts.subList(startIdx, maxIdx + 1)
+        doneLine?.setPoints(if (idx == maxIdx) done + gp else done)
         elev.setPos(cum[idx])
     }
 
