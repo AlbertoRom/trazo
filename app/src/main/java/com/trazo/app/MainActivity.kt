@@ -68,7 +68,7 @@ class MainActivity : Activity(), LocationListener {
     private lateinit var tvLeft: TextView
     private lateinit var tvStatus: TextView
     private lateinit var stats: LinearLayout
-    private lateinit var btnStyle: TextView
+    private lateinit var segs: List<TextView>
     private lateinit var btnFollow: TextView
 
     private val prefs by lazy { getSharedPreferences("trazo", MODE_PRIVATE) }
@@ -142,7 +142,7 @@ class MainActivity : Activity(), LocationListener {
         tvLeft = findViewById(R.id.left)
         tvStatus = findViewById(R.id.status)
         stats = findViewById(R.id.stats)
-        btnStyle = findViewById(R.id.btnStyle)
+        segs = listOf(findViewById(R.id.segClaro), findViewById(R.id.segRelieve), findViewById(R.id.segSat))
         btnFollow = findViewById(R.id.btnFollow)
 
         map.setMultiTouchControls(true)
@@ -157,10 +157,14 @@ class MainActivity : Activity(), LocationListener {
         applyStyle()
 
         findViewById<View>(R.id.btnOpen).setOnClickListener { pickGpx() }
-        btnStyle.setOnClickListener {
-            styleIdx = (styleIdx + 1) % styles.size
-            prefs.edit().putInt("style", styleIdx).apply()
-            applyStyle()
+        segs.forEachIndexed { i, seg ->
+            seg.setOnClickListener {
+                if (i != styleIdx) {
+                    styleIdx = i
+                    prefs.edit().putInt("style", styleIdx).apply()
+                    applyStyle()
+                }
+            }
         }
         findViewById<View>(R.id.btnFit).setOnClickListener { setFollow(false); fitRoute() }
         btnFollow.setOnClickListener { setFollow(!follow) }
@@ -387,7 +391,11 @@ class MainActivity : Activity(), LocationListener {
 
     private fun applyStyle() {
         map.setTileSource(styles[styleIdx].second)
-        btnStyle.text = styles[styleIdx].first
+        segs.forEachIndexed { i, seg ->
+            val on = i == styleIdx
+            if (on) seg.setBackgroundResource(R.drawable.seg_on) else seg.background = null
+            seg.setTextColor(if (on) INK else MUTED)
+        }
     }
 
     private fun fitRoute() {

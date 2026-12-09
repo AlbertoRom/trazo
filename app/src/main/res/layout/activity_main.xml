@@ -128,6 +128,33 @@
             android:elevation="6dp"
             android:visibility="gone" />
 
+        <!-- Selector de tipo de mapa: las tres opciones siempre visibles -->
+        <LinearLayout
+            android:id="@+id/styleBar"
+            android:layout_width="match_parent"
+            android:layout_height="44dp"
+            android:layout_marginBottom="10dp"
+            android:background="@drawable/card"
+            android:elevation="6dp"
+            android:orientation="horizontal"
+            android:padding="4dp">
+
+            <TextView
+                android:id="@+id/segClaro"
+                style="@style/Segment"
+                android:text="Claro" />
+
+            <TextView
+                android:id="@+id/segRelieve"
+                style="@style/Segment"
+                android:text="Relieve" />
+
+            <TextView
+                android:id="@+id/segSat"
+                style="@style/Segment"
+                android:text="Satélite" />
+        </LinearLayout>
+
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -140,15 +167,6 @@
                 android:layout_weight="1.25"
                 android:background="@drawable/btn_primary"
                 android:text="Abrir GPX" />
-
-            <TextView
-                android:id="@+id/btnStyle"
-                style="@style/PillButton"
-                android:layout_width="0dp"
-                android:layout_marginStart="8dp"
-                android:layout_weight="1"
-                android:background="@drawable/btn_secondary"
-                android:text="Claro" />
 
             <TextView
                 android:id="@+id/btnFit"
