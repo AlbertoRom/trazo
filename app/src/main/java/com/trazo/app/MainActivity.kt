@@ -90,18 +90,18 @@ class MainActivity : Activity(), LocationListener {
     private var follow = false
     private var styleIdx = 0
 
-    // Estilos de mapa: "Claro" es el más parecido al mapa estándar de las apps deportivas
+    // Estilos de mapa (todos sin API key)
     private val styles: List<Pair<String, ITileSource>> by lazy {
         listOf(
-            "Claro" to XYTileSource(
-                "CartoVoyager", 0, 20, 256, "@2x.png",
-                arrayOf(
-                    "https://a.basemaps.cartocdn.com/rastertiles/voyager/",
-                    "https://b.basemaps.cartocdn.com/rastertiles/voyager/",
-                    "https://c.basemaps.cartocdn.com/rastertiles/voyager/"
-                ),
-                "© OpenStreetMap © CARTO"
-            ),
+            "Claro" to object : OnlineTileSourceBase(
+                "EsriTopo", 0, 19, 256, ".jpg",
+                arrayOf("https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/"),
+                "© Esri, OpenStreetMap"
+            ) {
+                override fun getTileURLString(pMapTileIndex: Long): String =
+                    baseUrl + MapTileIndex.getZoom(pMapTileIndex) + "/" +
+                        MapTileIndex.getY(pMapTileIndex) + "/" + MapTileIndex.getX(pMapTileIndex)
+            },
             "Relieve" to XYTileSource(
                 "OpenTopoMap", 0, 17, 256, ".png",
                 arrayOf(
