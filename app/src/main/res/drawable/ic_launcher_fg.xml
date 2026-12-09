@@ -4,6 +4,13 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+    <!-- Escalado para quedar dentro de la zona segura del icono adaptable -->
+    <group
+        android:pivotX="54"
+        android:pivotY="52"
+        android:scaleX="0.72"
+        android:scaleY="0.72"
+        android:translateY="2">
     <path
         android:pathData="M34,74 C40,60 52,70 56,58 C60,46 46,44 52,36 C56,31 66,32 72,34"
         android:strokeWidth="6"
@@ -23,4 +30,5 @@
     <path
         android:fillColor="#FFFFFF"
         android:pathData="M72,32m-3.5,0a3.5,3.5 0,1 1,7 0a3.5,3.5 0,1 1,-7 0" />
+    </group>
 </vector>

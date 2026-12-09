@@ -2,6 +2,7 @@ package com.trazo.app
 
 import android.Manifest
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
@@ -23,11 +24,16 @@ import android.net.Uri
 import android.os.Bundle
 import android.os.SystemClock
 import android.provider.OpenableColumns
+import android.text.InputType
 import android.util.Xml
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
+import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.widget.ListView
+import android.widget.SimpleAdapter
 import android.widget.TextView
 import android.widget.Toast
 import org.osmdroid.config.Configuration
@@ -43,9 +49,13 @@ import org.osmdroid.views.overlay.Marker
 import org.osmdroid.views.overlay.Overlay
 import org.osmdroid.views.overlay.Polyline
 import org.osmdroid.views.overlay.gestures.RotationGestureOverlay
+import org.json.JSONArray
+import org.json.JSONObject
 import org.xmlpull.v1.XmlPullParser
 import java.io.ByteArrayInputStream
 import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.max
@@ -66,6 +76,7 @@ class MainActivity : Activity(), LocationListener, SensorEventListener {
     }
 
     private class Gpx(val name: String?, val pts: List<GeoPoint>, val ele: DoubleArray)
+    private class SavedRoute(val id: String, var name: String, val created: Long, val dist: Double)
 
     private lateinit var map: MapView
     private lateinit var elev: ElevationView
@@ -100,6 +111,7 @@ class MainActivity : Activity(), LocationListener, SensorEventListener {
     private var pts: List<GeoPoint> = emptyList()
     private var cum = DoubleArray(0)
     private var lastIdx = 0
+    private var currentId = ""   // id en "Mis rutas" ("" si no está guardada)
     private var startIdx = -1   // primer punto de la ruta donde te uniste
     private var maxIdx = -1     // punto más avanzado alcanzado
     private val routeOverlays = mutableListOf<Overlay>()
@@ -175,6 +187,8 @@ class MainActivity : Activity(), LocationListener, SensorEventListener {
         applyStyle()
 
         findViewById<View>(R.id.btnOpen).setOnClickListener { pickGpx() }
+        findViewById<View>(R.id.btnLib).setOnClickListener { showLibrary() }
+        tvTitle.setOnClickListener { if (pts.isNotEmpty()) renameCurrent() }
         segs.forEachIndexed { i, seg ->
             seg.setOnClickListener {
                 if (i != styleIdx) {
@@ -248,11 +262,24 @@ class MainActivity : Activity(), LocationListener, SensorEventListener {
     }
 
     private fun openUri(uri: Uri) {
-        try {
-            val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: return
-            loadGpx(bytes, displayName(uri), save = true)
-        } catch (e: Exception) {
-            toast("No he podido leer el archivo")
+        val bytes = try {
+            contentResolver.openInputStream(uri)?.use { it.readBytes() }
+        } catch (e: Exception) { null }
+        if (bytes == null) { toast("No he podido leer el archivo"); return }
+        val g = try { parseGpx(bytes) } catch (e: Exception) { null }
+        if (g == null || g.pts.size < 2) { toast("No he encontrado ninguna ruta en ese GPX"); return }
+        val suggested = g.name ?: displayName(uri)?.replace(Regex("\\.gpx$", RegexOption.IGNORE_CASE), "") ?: "Ruta"
+
+        askName("Guardar ruta", suggested, "Guardar", "Solo ver" to { loadGpx(bytes, suggested, "") }) { name ->
+            val id = System.currentTimeMillis().toString()
+            try {
+                File(routesDir, "$id.gpx").writeBytes(bytes)
+                val list = readIndex()
+                list.add(0, SavedRoute(id, name, System.currentTimeMillis(), routeLength(g.pts)))
+                writeIndex(list)
+                toast("Guardada en Mis rutas")
+            } catch (_: Exception) { toast("No se ha podido guardar") }
+            loadGpx(bytes, name, id)
         }
     }
 
@@ -264,7 +291,7 @@ class MainActivity : Activity(), LocationListener, SensorEventListener {
 
     private fun restoreLast() {
         val f = File(filesDir, "last.gpx")
-        if (f.exists()) loadGpx(f.readBytes(), prefs.getString("name", null), save = false)
+        if (f.exists()) loadGpx(f.readBytes(), prefs.getString("name", null) ?: "Ruta", prefs.getString("current", "") ?: "")
     }
 
     private fun parseGpx(bytes: ByteArray): Gpx {
@@ -305,16 +332,15 @@ class MainActivity : Activity(), LocationListener, SensorEventListener {
         else Gpx(name, rte, rteE.toDoubleArray())
     }
 
-    private fun loadGpx(bytes: ByteArray, fileName: String?, save: Boolean) {
+    /** Muestra una ruta. Se recuerda como la última abierta para la próxima vez. */
+    private fun loadGpx(bytes: ByteArray, title: String, id: String) {
         val g = try { parseGpx(bytes) } catch (e: Exception) { null }
         if (g == null || g.pts.size < 2) { toast("No he encontrado ninguna ruta en ese GPX"); return }
-        val title = g.name ?: fileName?.removeSuffix(".gpx")?.removeSuffix(".GPX") ?: "Ruta"
-        if (save) {
-            try {
-                File(filesDir, "last.gpx").writeBytes(bytes)
-                prefs.edit().putString("name", title).apply()
-            } catch (_: Exception) {}
-        }
+        currentId = id
+        try {
+            File(filesDir, "last.gpx").writeBytes(bytes)
+            prefs.edit().putString("name", title).putString("current", id).apply()
+        } catch (_: Exception) {}
 
         pts = g.pts
         cum = DoubleArray(pts.size)
@@ -335,7 +361,7 @@ class MainActivity : Activity(), LocationListener, SensorEventListener {
         tvDist.text = fmtDist(cum.last())
         tvGain.text = if (hasEle) "${gain.toInt()} m" else "–"
         tvLeft.text = "–"
-        setStatus("Ruta cargada. Pulsa Seguirme cuando salgas.", MUTED)
+        setStatus("Ruta cargada. Toca el nombre para cambiarlo.", MUTED)
 
         if (hasEle) { elev.setData(cum, g.ele); elev.visibility = View.VISIBLE }
         else elev.visibility = View.GONE
@@ -343,6 +369,142 @@ class MainActivity : Activity(), LocationListener, SensorEventListener {
         drawRoute()
         map.post { fitRoute() }
         lastLoc?.let { updateProgress(it) }
+    }
+
+    // ---------- Mis rutas ----------
+
+    private val routesDir by lazy { File(filesDir, "rutas").apply { mkdirs() } }
+    private val dateFmt by lazy { SimpleDateFormat("d MMM yyyy", es) }
+
+    private fun routeLength(p: List<GeoPoint>): Double {
+        var t = 0.0
+        for (i in 1 until p.size) t += p[i - 1].distanceToAsDouble(p[i])
+        return t
+    }
+
+    private fun readIndex(): MutableList<SavedRoute> = try {
+        val f = File(routesDir, "index.json")
+        if (!f.exists()) mutableListOf() else {
+            val a = JSONArray(f.readText())
+            MutableList(a.length()) { i ->
+                val o = a.getJSONObject(i)
+                SavedRoute(o.getString("id"), o.getString("name"), o.optLong("created"), o.optDouble("dist", 0.0))
+            }
+        }
+    } catch (_: Exception) { mutableListOf() }
+
+    private fun writeIndex(list: List<SavedRoute>) {
+        val a = JSONArray()
+        for (r in list) a.put(JSONObject().put("id", r.id).put("name", r.name).put("created", r.created).put("dist", r.dist))
+        File(routesDir, "index.json").writeText(a.toString())
+    }
+
+    private fun askName(
+        title: String, initial: String, okLabel: String,
+        neutral: Pair<String, () -> Unit>? = null, onOk: (String) -> Unit
+    ) {
+        val input = EditText(this).apply {
+            setText(initial); setSelection(text.length); setSingleLine()
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+            hint = "Nombre de la ruta"
+        }
+        val box = FrameLayout(this).apply {
+            val pad = (22 * d).toInt(); setPadding(pad, (6 * d).toInt(), pad, 0); addView(input)
+        }
+        val b = AlertDialog.Builder(this)
+            .setTitle(title)
+            .setView(box)
+            .setPositiveButton(okLabel) { _, _ -> onOk(input.text.toString().trim().ifEmpty { initial }) }
+            .setNegativeButton("Cancelar", null)
+        if (neutral != null) b.setNeutralButton(neutral.first) { _, _ -> neutral.second() }
+        val dlg = b.create()
+        dlg.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE)
+        dlg.show()
+    }
+
+    private fun showLibrary() {
+        val list = readIndex()
+        if (list.isEmpty()) { toast("Aún no tienes rutas guardadas. Usa Abrir GPX."); return }
+        val data = list.map {
+            mapOf("t" to it.name, "s" to "${fmtDist(it.dist)} · ${dateFmt.format(Date(it.created))}")
+        }
+        val lv = ListView(this)
+        val hint = TextView(this).apply {
+            text = "Mantén pulsada una ruta para renombrarla o borrarla"
+            setTextColor(MUTED); textSize = 13f
+            val pad = (20 * d).toInt(); setPadding(pad, (10 * d).toInt(), pad, (10 * d).toInt())
+        }
+        lv.addFooterView(hint, null, false)
+        lv.adapter = SimpleAdapter(
+            this, data, android.R.layout.simple_list_item_2,
+            arrayOf("t", "s"), intArrayOf(android.R.id.text1, android.R.id.text2)
+        )
+        val dlg = AlertDialog.Builder(this).setTitle("Mis rutas").setView(lv)
+            .setNegativeButton("Cerrar", null).create()
+        lv.setOnItemClickListener { _, _, pos, _ ->
+            if (pos < list.size) { dlg.dismiss(); openSaved(list[pos]) }
+        }
+        lv.setOnItemLongClickListener { _, _, pos, _ ->
+            if (pos < list.size) { dlg.dismiss(); editSaved(list[pos]) }
+            true
+        }
+        dlg.show()
+    }
+
+    private fun openSaved(r: SavedRoute) {
+        val f = File(routesDir, "${r.id}.gpx")
+        if (!f.exists()) { toast("No encuentro el archivo de esta ruta"); return }
+        setFollow(false)
+        loadGpx(f.readBytes(), r.name, r.id)
+    }
+
+    private fun editSaved(r: SavedRoute) {
+        AlertDialog.Builder(this).setTitle(r.name)
+            .setItems(arrayOf("Renombrar", "Eliminar")) { _, which ->
+                if (which == 0) renameSaved(r.id, r.name)
+                else AlertDialog.Builder(this)
+                    .setMessage("¿Eliminar «${r.name}» de Mis rutas?")
+                    .setPositiveButton("Eliminar") { _, _ -> deleteSaved(r.id) }
+                    .setNegativeButton("Cancelar", null).show()
+            }.show()
+    }
+
+    private fun renameSaved(id: String, old: String) {
+        askName("Renombrar ruta", old, "Guardar") { name ->
+            val list = readIndex()
+            list.firstOrNull { it.id == id }?.name = name
+            try { writeIndex(list) } catch (_: Exception) {}
+            if (id == currentId) {
+                tvTitle.text = name
+                prefs.edit().putString("name", name).apply()
+            }
+        }
+    }
+
+    private fun deleteSaved(id: String) {
+        val list = readIndex().filter { it.id != id }
+        try { writeIndex(list); File(routesDir, "$id.gpx").delete() } catch (_: Exception) {}
+        if (id == currentId) { currentId = ""; prefs.edit().putString("current", "").apply() }
+        toast("Ruta eliminada")
+    }
+
+    /** Tocar el título renombra la ruta abierta (y la guarda si aún no lo estaba). */
+    private fun renameCurrent() {
+        if (currentId.isNotEmpty()) { renameSaved(currentId, tvTitle.text.toString()); return }
+        askName("Guardar ruta", tvTitle.text.toString(), "Guardar") { name ->
+            val bytes = try { File(filesDir, "last.gpx").readBytes() } catch (_: Exception) { return@askName }
+            val id = System.currentTimeMillis().toString()
+            try {
+                File(routesDir, "$id.gpx").writeBytes(bytes)
+                val list = readIndex()
+                list.add(0, SavedRoute(id, name, System.currentTimeMillis(), cum.lastOrNull() ?: 0.0))
+                writeIndex(list)
+                currentId = id
+                tvTitle.text = name
+                prefs.edit().putString("name", name).putString("current", id).apply()
+                toast("Guardada en Mis rutas")
+            } catch (_: Exception) { toast("No se ha podido guardar") }
+        }
     }
 
     // ---------- Dibujo ----------

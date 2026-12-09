@@ -4,7 +4,7 @@ Visor de rutas GPX para Android con mapa claro de estilo deportivo, color verde 
 y un puntero que marca dónde estás mientras sigues la ruta.
 
 ## Qué hace
-- Abre un .gpx (botón "Abrir GPX" o desde el gestor de archivos) y recuerda la última ruta.
+- Abre un .gpx (botón "Abrir GPX" o desde el gestor de archivos), ponle el nombre que quieras y guárdalo en "Mis rutas" (renombrar y borrar con pulsación larga).
 - Dibuja el trazado en pistacho; la parte ya recorrida se oscurece.
 - Puntero GPS con un cono que señala hacia dónde apunta el móvil (brújula); "Centrar" te sigue y mantiene la pantalla encendida.
 - Mapa giratorio con dos dedos; la brújula marca el norte y al tocarla alterna "norte arriba" y "mi dirección arriba".

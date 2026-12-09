@@ -174,9 +174,18 @@
                 android:id="@+id/btnOpen"
                 style="@style/PillButton"
                 android:layout_width="0dp"
-                android:layout_weight="1.25"
+                android:layout_weight="1.1"
                 android:background="@drawable/btn_primary"
                 android:text="Abrir GPX" />
+
+            <TextView
+                android:id="@+id/btnLib"
+                style="@style/PillButton"
+                android:layout_width="0dp"
+                android:layout_marginStart="8dp"
+                android:layout_weight="1.1"
+                android:background="@drawable/btn_secondary"
+                android:text="Mis rutas" />
 
             <TextView
                 android:id="@+id/btnFit"
@@ -185,14 +194,14 @@
                 android:layout_marginStart="8dp"
                 android:layout_weight="1"
                 android:background="@drawable/btn_secondary"
-                android:text="Ruta" />
+                android:text="Ver ruta" />
 
             <TextView
                 android:id="@+id/btnFollow"
                 style="@style/PillButton"
                 android:layout_width="0dp"
                 android:layout_marginStart="8dp"
-                android:layout_weight="1.25"
+                android:layout_weight="1.1"
                 android:background="@drawable/btn_secondary"
                 android:text="Centrar" />
         </LinearLayout>
