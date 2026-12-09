@@ -9,7 +9,13 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.RectF
 import android.graphics.drawable.BitmapDrawable
+import android.hardware.GeomagneticField
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
@@ -27,7 +33,6 @@ import android.widget.Toast
 import org.osmdroid.config.Configuration
 import org.osmdroid.tileprovider.tilesource.ITileSource
 import org.osmdroid.tileprovider.tilesource.OnlineTileSourceBase
-import org.osmdroid.tileprovider.tilesource.XYTileSource
 import org.osmdroid.util.BoundingBox
 import org.osmdroid.util.GeoPoint
 import org.osmdroid.util.MapTileIndex
@@ -37,14 +42,16 @@ import org.osmdroid.views.overlay.CopyrightOverlay
 import org.osmdroid.views.overlay.Marker
 import org.osmdroid.views.overlay.Overlay
 import org.osmdroid.views.overlay.Polyline
+import org.osmdroid.views.overlay.gestures.RotationGestureOverlay
 import org.xmlpull.v1.XmlPullParser
 import java.io.ByteArrayInputStream
 import java.io.File
 import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 
-class MainActivity : Activity(), LocationListener {
+class MainActivity : Activity(), LocationListener, SensorEventListener {
 
     companion object {
         private const val REQ_GPX = 10
@@ -70,6 +77,15 @@ class MainActivity : Activity(), LocationListener {
     private lateinit var stats: LinearLayout
     private lateinit var segs: List<TextView>
     private lateinit var btnFollow: TextView
+    private lateinit var compass: CompassView
+
+    // Brújula
+    private var sm: SensorManager? = null
+    private var heading: Float? = null      // grados desde el norte real
+    private var declination = 0f
+    private var headingUp = false
+    private var iconHeading = Float.NaN
+    private var iconAt = 0L
 
     private val prefs by lazy { getSharedPreferences("trazo", MODE_PRIVATE) }
     private val d by lazy { resources.displayMetrics.density }
@@ -102,15 +118,6 @@ class MainActivity : Activity(), LocationListener {
                     baseUrl + MapTileIndex.getZoom(pMapTileIndex) + "/" +
                         MapTileIndex.getY(pMapTileIndex) + "/" + MapTileIndex.getX(pMapTileIndex)
             },
-            "Relieve" to XYTileSource(
-                "OpenTopoMap", 0, 17, 256, ".png",
-                arrayOf(
-                    "https://a.tile.opentopomap.org/",
-                    "https://b.tile.opentopomap.org/",
-                    "https://c.tile.opentopomap.org/"
-                ),
-                "© OpenStreetMap © OpenTopoMap"
-            ),
             "Satélite" to object : OnlineTileSourceBase(
                 "EsriSat", 0, 19, 256, ".jpg",
                 arrayOf("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/"),
@@ -142,8 +149,9 @@ class MainActivity : Activity(), LocationListener {
         tvLeft = findViewById(R.id.left)
         tvStatus = findViewById(R.id.status)
         stats = findViewById(R.id.stats)
-        segs = listOf(findViewById(R.id.segClaro), findViewById(R.id.segRelieve), findViewById(R.id.segSat))
+        segs = listOf(findViewById(R.id.segClaro), findViewById(R.id.segSat))
         btnFollow = findViewById(R.id.btnFollow)
+        compass = findViewById(R.id.compass)
 
         map.setMultiTouchControls(true)
         map.zoomController.setVisibility(CustomZoomButtonsController.Visibility.NEVER)
@@ -152,6 +160,14 @@ class MainActivity : Activity(), LocationListener {
         map.controller.setZoom(13.0)
         map.controller.setCenter(GeoPoint(41.3874, 2.1686))
         map.overlays.add(CopyrightOverlay(this))
+        // Girar el mapa con dos dedos
+        map.overlays.add(RotationGestureOverlay(map).apply { isEnabled = true })
+        // Mantiene la brújula alineada con el giro del mapa
+        map.overlays.add(object : Overlay() {
+            override fun draw(c: Canvas, mv: MapView, shadow: Boolean) {
+                if (!shadow) compass.setNorth(mv.mapOrientation)
+            }
+        })
 
         styleIdx = prefs.getInt("style", 0).coerceIn(0, styles.size - 1)
         applyStyle()
@@ -168,6 +184,12 @@ class MainActivity : Activity(), LocationListener {
         }
         findViewById<View>(R.id.btnFit).setOnClickListener { setFollow(false); fitRoute() }
         btnFollow.setOnClickListener { setFollow(!follow) }
+        compass.setOnClickListener {
+            // Mapa girado a mano -> norte arriba; si no, alterna "mi dirección arriba"
+            if (!headingUp && abs(map.mapOrientation) > 1f) {
+                map.mapOrientation = 0f
+            } else setHeadingUp(!headingUp)
+        }
 
         // Si el usuario arrastra el mapa, dejamos de seguirle
         map.setOnTouchListener { _, e ->
@@ -189,12 +211,14 @@ class MainActivity : Activity(), LocationListener {
         super.onResume()
         map.onResume()
         startLocation()
+        startCompass()
     }
 
     override fun onPause() {
         super.onPause()
         map.onPause()
         try { lm?.removeUpdates(this) } catch (_: Exception) {}
+        try { sm?.unregisterListener(this) } catch (_: Exception) {}
     }
 
     // ---------- Abrir GPX ----------
@@ -365,28 +389,82 @@ class MainActivity : Activity(), LocationListener {
         return b
     }
 
-    /** Puntero de posición: círculo pistacho con flecha de dirección cuando te mueves. */
-    private fun meBitmap(bearing: Float?): Bitmap {
-        val s = (48 * d).toInt()
+    /** Puntero de posición: círculo pistacho con un cono hacia donde apunta el móvil. */
+    private fun meBitmap(dir: Float?): Bitmap {
+        val s = (64 * d).toInt()
         val b = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888)
         val c = Canvas(b); val cx = s / 2f
         val p = Paint(Paint.ANTI_ALIAS_FLAG)
-        p.color = Color.parseColor("#4093C572"); c.drawCircle(cx, cx, cx, p)
-        if (bearing != null) {
-            c.save(); c.rotate(bearing, cx, cx)
-            val path = Path().apply {
-                moveTo(cx, 1.5f * d)
-                lineTo(cx + 9 * d, cx - 3 * d)
-                lineTo(cx - 9 * d, cx - 3 * d)
+        if (dir != null) {
+            c.save(); c.rotate(dir, cx, cx)
+            val cone = Path().apply {
+                moveTo(cx, cx)
+                arcTo(RectF(0f, 0f, s.toFloat(), s.toFloat()), -90f - 28f, 56f)
                 close()
             }
-            p.color = PISTA_DARK; c.drawPath(path, p)
+            p.color = Color.parseColor("#704F7A2A"); c.drawPath(cone, p)
             c.restore()
         }
+        p.color = Color.parseColor("#3393C572"); c.drawCircle(cx, cx, 16 * d, p)
         p.color = Color.WHITE; c.drawCircle(cx, cx, 11.5f * d, p)
         p.color = PISTA_DARK; c.drawCircle(cx, cx, 8.5f * d, p)
         p.color = PISTA; c.drawCircle(cx, cx, 6.5f * d, p)
         return b
+    }
+
+    private fun updateMeIcon() {
+        val m = me ?: return
+        val h = heading
+        m.icon = BitmapDrawable(resources, meBitmap(h))
+        iconHeading = h ?: Float.NaN
+        iconAt = SystemClock.elapsedRealtime()
+        map.invalidate()
+    }
+
+    // ---------- Brújula ----------
+
+    private fun startCompass() {
+        val m = getSystemService(SENSOR_SERVICE) as? SensorManager ?: return
+        sm = m
+        val sensor = m.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR) ?: return
+        m.registerListener(this, sensor, SensorManager.SENSOR_DELAY_UI)
+    }
+
+    private fun angleDiff(a: Float, b: Float) = ((a - b + 540f) % 360f) - 180f
+
+    override fun onSensorChanged(event: SensorEvent) {
+        if (event.sensor.type != Sensor.TYPE_ROTATION_VECTOR) return
+        val rm = FloatArray(9)
+        SensorManager.getRotationMatrixFromVector(rm, event.values)
+        val o = FloatArray(3)
+        SensorManager.getOrientation(rm, o)
+        val az = ((Math.toDegrees(o[0].toDouble()).toFloat() + declination) % 360f + 360f) % 360f
+        val prev = heading
+        val h = if (prev == null) az else (prev + angleDiff(az, prev) * 0.2f + 360f) % 360f
+        heading = h
+
+        if (headingUp && abs(angleDiff(-h, map.mapOrientation)) > 1f) {
+            map.mapOrientation = -h
+        }
+        val now = SystemClock.elapsedRealtime()
+        if (me != null && now - iconAt > 120 && (iconHeading.isNaN() || abs(angleDiff(h, iconHeading)) > 3f)) {
+            updateMeIcon()
+        }
+    }
+
+    override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
+
+    private fun setHeadingUp(on: Boolean) {
+        if (on && heading == null) { toast("Este móvil no tiene brújula"); return }
+        headingUp = on
+        compass.setActive(on)
+        if (on) {
+            heading?.let { map.mapOrientation = -it }
+            Toast.makeText(this, "El mapa gira según tu dirección", Toast.LENGTH_SHORT).show()
+        } else {
+            map.mapOrientation = 0f
+            Toast.makeText(this, "Norte arriba", Toast.LENGTH_SHORT).show()
+        }
     }
 
     private fun applyStyle() {
@@ -465,16 +543,24 @@ class MainActivity : Activity(), LocationListener {
 
         val gp = GeoPoint(location.latitude, location.longitude)
         lastLoc = gp
-        val bearing = if (location.hasBearing() && location.hasSpeed() && location.speed > 0.7f) location.bearing else null
+        if (firstFix) {
+            declination = try {
+                GeomagneticField(
+                    location.latitude.toFloat(), location.longitude.toFloat(),
+                    location.altitude.toFloat(), System.currentTimeMillis()
+                ).declination
+            } catch (_: Exception) { 0f }
+        }
 
         val marker = me ?: Marker(map).also {
             it.setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
             it.setOnMarkerClickListener { _, _ -> true }
+            it.isFlat = true  // gira con el mapa: el cono siempre señala la dirección real
             map.overlays.add(it)
             me = it
         }
         marker.position = gp
-        marker.icon = BitmapDrawable(resources, meBitmap(bearing))
+        updateMeIcon()
 
         if (firstFix) {
             firstFix = false

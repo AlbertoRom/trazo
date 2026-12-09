@@ -124,35 +124,45 @@
             android:layout_width="match_parent"
             android:layout_height="84dp"
             android:layout_marginBottom="10dp"
-            android:background="@drawable/card"
-            android:elevation="6dp"
+            android:background="@drawable/card_flat"
             android:visibility="gone" />
 
-        <!-- Selector de tipo de mapa: las tres opciones siempre visibles -->
+        <!-- Selector de mapa + brújula -->
         <LinearLayout
-            android:id="@+id/styleBar"
             android:layout_width="match_parent"
-            android:layout_height="44dp"
+            android:layout_height="wrap_content"
             android:layout_marginBottom="10dp"
-            android:background="@drawable/card"
-            android:elevation="6dp"
-            android:orientation="horizontal"
-            android:padding="4dp">
+            android:orientation="horizontal">
 
-            <TextView
-                android:id="@+id/segClaro"
-                style="@style/Segment"
-                android:text="Claro" />
+            <LinearLayout
+                android:id="@+id/styleBar"
+                android:layout_width="0dp"
+                android:layout_height="44dp"
+                android:layout_weight="1"
+                android:background="@drawable/card_flat"
+                android:orientation="horizontal"
+                android:padding="4dp">
 
-            <TextView
-                android:id="@+id/segRelieve"
-                style="@style/Segment"
-                android:text="Relieve" />
+                <TextView
+                    android:id="@+id/segClaro"
+                    style="@style/Segment"
+                    android:text="Claro" />
 
-            <TextView
-                android:id="@+id/segSat"
-                style="@style/Segment"
-                android:text="Satélite" />
+                <TextView
+                    android:id="@+id/segSat"
+                    style="@style/Segment"
+                    android:text="Satélite" />
+            </LinearLayout>
+
+            <com.trazo.app.CompassView
+                android:id="@+id/compass"
+                android:layout_width="44dp"
+                android:layout_height="44dp"
+                android:layout_marginStart="8dp"
+                android:background="@drawable/circle"
+                android:clickable="true"
+                android:contentDescription="Brújula"
+                android:focusable="true" />
         </LinearLayout>
 
         <LinearLayout
@@ -184,7 +194,7 @@
                 android:layout_marginStart="8dp"
                 android:layout_weight="1.25"
                 android:background="@drawable/btn_secondary"
-                android:text="Seguirme" />
+                android:text="Centrar" />
         </LinearLayout>
     </LinearLayout>
 </FrameLayout>
