@@ -1,4 +1,4 @@
-package com.rutapistacho.app
+package com.trazo.app
 
 import android.content.Context
 import android.graphics.Canvas

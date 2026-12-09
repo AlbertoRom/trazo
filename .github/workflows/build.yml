@@ -27,17 +27,17 @@ jobs:
         run: gradle assembleRelease --no-daemon --stacktrace
 
       - name: Renombrar APK
-        run: cp app/build/outputs/apk/release/app-release.apk RutaPistacho.apk
+        run: cp app/build/outputs/apk/release/app-release.apk Trazo.apk
 
       - uses: actions/upload-artifact@v4
         with:
-          name: RutaPistacho-apk
-          path: RutaPistacho.apk
+          name: Trazo-apk
+          path: Trazo.apk
 
       - name: Publicar descarga directa (Releases)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "v1.${{ github.run_number }}" RutaPistacho.apk \
-            --title "Ruta Pistacho v1.${{ github.run_number }}" \
+          gh release create "v1.${{ github.run_number }}" Trazo.apk \
+            --title "Trazo v1.${{ github.run_number }}" \
             --notes "APK listo para instalar en Android 8 o superior."

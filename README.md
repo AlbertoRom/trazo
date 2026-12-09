@@ -13,7 +13,7 @@ y un puntero que marca dónde estás mientras sigues la ruta.
 ## Conseguir el APK sin instalar nada (GitHub Actions)
 1. Crea un repositorio en GitHub y sube el contenido de esta carpeta a la rama `main`.
 2. La acción "Compilar APK" se lanza sola (~4 min).
-3. Descarga `RutaPistacho.apk` desde la sección **Releases** del repo (directamente desde el móvil).
+3. Descarga `Trazo.apk` desde la sección **Releases** del repo (directamente desde el móvil).
 4. Instálalo permitiendo "instalar apps desconocidas" para tu navegador.
 
 ## Compilar en local

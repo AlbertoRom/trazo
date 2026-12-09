@@ -1,4 +1,4 @@
-package com.rutapistacho.app
+package com.trazo.app
 
 import android.Manifest
 import android.app.Activity
@@ -71,7 +71,7 @@ class MainActivity : Activity(), LocationListener {
     private lateinit var btnStyle: TextView
     private lateinit var btnFollow: TextView
 
-    private val prefs by lazy { getSharedPreferences("ruta", MODE_PRIVATE) }
+    private val prefs by lazy { getSharedPreferences("trazo", MODE_PRIVATE) }
     private val d by lazy { resources.displayMetrics.density }
     private val es = Locale("es", "ES")
 
